@@ -109,7 +109,7 @@ public final class SendspinClient {
         // Create dependencies
         let transport = WebSocketTransport(url: url)
         let clockSync = ClockSynchronizer()
-        let audioScheduler = AudioScheduler(clockSync: clockSync)
+        let audioScheduler = AudioScheduler(clockSync: clockSync, maxQueueSize: 500)
 
         self.transport = transport
         self.clockSync = clockSync

@@ -94,46 +94,20 @@ public class OpusDecoder: AudioDecoder {
     }
 
     public func decode(_ data: Data) throws -> Data {
-        // Decode Opus packet to AVAudioPCMBuffer
-        let pcmBuffer: AVAudioPCMBuffer
-        do {
-            pcmBuffer = try decoder.decode(data)
-        } catch {
-            throw AudioDecoderError.conversionFailed("Opus decode failed: \(error.localizedDescription)")
+        let pcmBuffer = try decoder.decode(data)
+        
+        guard let floatData = pcmBuffer.floatChannelData?[0] else {
+            throw AudioDecoderError.conversionFailed("No float channel data")
         }
 
-        // swift-opus outputs float32 in AVAudioPCMBuffer
-        // Convert float32 → int32 (24-bit left-justified format)
-        guard let floatChannelData = pcmBuffer.floatChannelData else {
-            throw AudioDecoderError.conversionFailed("No float channel data in decoded buffer")
-        }
-
-        let frameLength = Int(pcmBuffer.frameLength)
-        let totalSamples = frameLength * channels
+        let totalSamples = Int(pcmBuffer.frameLength) * channels
         var int32Samples = [Int32](repeating: 0, count: totalSamples)
-
-        // Convert interleaved float32 samples to int32
-        // float range [-1.0, 1.0] → int32 range [Int32.min, Int32.max]
-        if channels == 1 {
-            // Mono: direct conversion
-            let floatData = floatChannelData[0]
-            for i in 0..<frameLength {
-                let floatSample = floatData[i]
-                int32Samples[i] = Int32(floatSample * Float(Int32.max))
-            }
-        } else {
-            // Stereo or multi-channel: interleave
-            for channel in 0..<channels {
-                let floatData = floatChannelData[channel]
-                for frame in 0..<frameLength {
-                    let floatSample = floatData[frame]
-                    let sampleIndex = frame * channels + channel
-                    int32Samples[sampleIndex] = Int32(floatSample * Float(Int32.max))
-                }
-            }
+        
+        // Convert interleaved float32 to Int32
+        for i in 0..<totalSamples {
+            int32Samples[i] = Int32(floatData[i] * Float(Int32.max))
         }
 
-        // Convert [Int32] to Data
         return int32Samples.withUnsafeBytes { Data($0) }
     }
 }
@@ -307,11 +281,9 @@ public class FLACDecoder: AudioDecoder {
                 // FLAC int32 samples are right-aligned, shift to match our format
                 let normalizedSample: Int32
                 if bitDepth == 16 {
-                    // 16-bit: shift left 8 bits (to 24-bit position)
-                    normalizedSample = sample << 8
+                    normalizedSample = sample << 16
                 } else if bitDepth == 24 {
-                    // 24-bit: already correct position
-                    normalizedSample = sample
+                    normalizedSample = sample << 8
                 } else {
                     // 32-bit or other: pass through
                     normalizedSample = sample

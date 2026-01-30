@@ -67,13 +67,20 @@ public actor AudioPlayer {
         audioFormat.mFramesPerPacket = 1
         audioFormat.mChannelsPerFrame = UInt32(format.channels)
 
-        // For 24-bit, decoder unpacks to 32-bit Int32, so configure AudioQueue for 32-bit
-        let effectiveBitDepth = (format.bitDepth == 24) ? 32 : format.bitDepth
-        let bytesPerSample = effectiveBitDepth / 8
+        // FLAC and Opus decoders always output Int32 (4 bytes per sample)
+        // Configure AudioQueue to expect Int32 format for these codecs
+        let bytesPerSample: Int
+        if format.codec == .flac || format.codec == .opus {
+            bytesPerSample = 4 // Int32 for FLAC and Opus
+        } else if format.bitDepth == 24 {
+            bytesPerSample = 4 // 24-bit unpacks to 32-bit Int32
+        } else {
+            bytesPerSample = format.bitDepth / 8
+        }
 
         audioFormat.mBytesPerPacket = UInt32(format.channels * bytesPerSample)
         audioFormat.mBytesPerFrame = UInt32(format.channels * bytesPerSample)
-        audioFormat.mBitsPerChannel = UInt32(effectiveBitDepth)
+        audioFormat.mBitsPerChannel = UInt32(bytesPerSample * 8)
 
         // Create AudioQueue
         var queue: AudioQueueRef?
@@ -95,8 +102,9 @@ public actor AudioPlayer {
         currentFormat = format
 
         // Allocate and prime buffers BEFORE starting the queue
-        let bufferSize: UInt32 = 16384 // 16KB per buffer
-        for _ in 0 ..< 3 { // 3 buffers for smooth playback
+        // Larger buffers reduce callback frequency and improve smoothness
+        let bufferSize: UInt32 = 65536 // 64KB per buffer (was 16KB)
+        for _ in 0 ..< 6 { // 6 buffers for smooth playback (was 3)
             var buffer: AudioQueueBufferRef?
             let status = AudioQueueAllocateBuffer(queue, bufferSize, &buffer)
 
@@ -116,6 +124,7 @@ public actor AudioPlayer {
         guard let queue = audioQueue else { return }
 
         AudioQueueStop(queue, true)
+        AudioQueueReset(queue)
         AudioQueueDispose(queue, true)
 
         audioQueue = nil
