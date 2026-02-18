@@ -429,7 +429,7 @@ public final class SendspinClient {
 
     private nonisolated func handleTextMessage(_ text: String) async {
         let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
+//        decoder.keyDecodingStrategy = .convertFromSnakeCase
 
         guard let data = text.data(using: .utf8) else {
             return
@@ -440,35 +440,76 @@ public final class SendspinClient {
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let type = json["type"] as? String {
             msgType = type
-            fputs("[RX] \(msgType)\n", stderr)
+            fputs("[Sendspin] \(msgType)\n", stderr)
         }
 
         // Try to decode message type
-        // Note: In production, we'd use a discriminated union decoder
-        // For now, try each message type
-
-        // IMPORTANT: Order matters! Messages with more specific/required fields must come before
-        // messages with all-optional fields, otherwise the all-optional ones will match everything.
-
-        if let message = try? decoder.decode(ServerHelloMessage.self, from: data), message.type == msgType {
-            await handleServerHello(message)
-        } else if let message = try? decoder.decode(ServerTimeMessage.self, from: data), message.type == msgType {
-            await handleServerTime(message)
-        } else if let message = try? decoder.decode(StreamStartMessage.self, from: data), message.type == msgType {
-            await handleStreamStart(message)
-        } else if let message = try? decoder.decode(StreamEndMessage.self, from: data), message.type == msgType {
-            await handleStreamEnd(message)
-        } else if let message = try? decoder.decode(StreamMetadataMessage.self, from: data), message.type == msgType {
-            await handleStreamMetadata(message)
-        } else if let message = try? decoder.decode(GroupUpdateMessage.self, from: data), message.type == msgType {
-            await handleGroupUpdate(message)
-        } else if let message = try? decoder.decode(SessionUpdateMessage.self, from: data), message.type == msgType {
-            await handleSessionUpdate(message)
-        } else {
+        switch msgType {
+        case "server/hello":
+            await decodeAndHandle(ServerHelloMessage.self, from: data, with: decoder, msgType: msgType) {
+                await handleServerHello($0)
+            }
+            
+        case "server/auth":
+            // Decode but don't handle
+            _ = try? decoder.decode(ServerAuthMessage.self, from: data)
+            
+        case "server/time":
+            await decodeAndHandle(ServerTimeMessage.self, from: data, with: decoder, msgType: msgType) {
+                await handleServerTime($0)
+            }
+            
+        case "stream/start":
+            await decodeAndHandle(StreamStartMessage.self, from: data, with: decoder, msgType: msgType) {
+                await handleStreamStart($0)
+            }
+            
+        case "stream/end":
+            await decodeAndHandle(StreamEndMessage.self, from: data, with: decoder, msgType: msgType) {
+                await handleStreamEnd($0)
+            }
+            
+        case "stream/metadata":
+            await decodeAndHandle(StreamMetadataMessage.self, from: data, with: decoder, msgType: msgType) {
+                await handleStreamMetadata($0)
+            }
+            
+        case "group/update":
+            await decodeAndHandle(GroupUpdateMessage.self, from: data, with: decoder, msgType: msgType) {
+                await handleGroupUpdate($0)
+            }
+            
+        case "session/update":
+            await decodeAndHandle(SessionUpdateMessage.self, from: data, with: decoder, msgType: msgType) {
+                await handleSessionUpdate($0)
+            }
+            
+        case "server/command":
+            await decodeAndHandle(ServerCommandMessage.self, from: data, with: decoder, msgType: msgType) {
+                await handleServerCommand($0)
+            }
+            
+        default:
             // Unknown message type - log to stderr to avoid breaking TUI
             // Show first 500 chars to debug
             let preview = text.prefix(500)
-            fputs("[CLIENT] ❌ Failed to decode message type '\(msgType)': \(preview)\n", stderr)
+            fputs("[Sendspin] Unknown message type '\(msgType)': \(preview)\n", stderr)
+        }
+    }
+    
+    /// Decode a message and handle it, logging errors if decoding fails
+    private nonisolated func decodeAndHandle<T: Decodable>(
+        _ type: T.Type,
+        from data: Data,
+        with decoder: JSONDecoder,
+        msgType: String,
+        handler: (T) async -> Void
+    ) async {
+        do {
+            let message = try decoder.decode(type, from: data)
+            await handler(message)
+        } catch {
+            fputs("[Sendspin] Failed to decode '\(msgType)': \(error)\n", stderr)
         }
     }
 
@@ -644,6 +685,25 @@ public final class SendspinClient {
                 artworkUrl: sessionMetadata.artworkUrl
             )
             eventsContinuation.yield(.metadataReceived(metadata))
+        }
+    }
+    
+    private func handleServerCommand(_ message: ServerCommandMessage) async {
+        guard let playerCommand = message.payload.player else { return }
+        
+        switch(playerCommand.command) {
+        case "volume":
+            if let volume = playerCommand.volume {
+                await setVolume(Float(volume) / 100)
+            }
+            
+        case "mute":
+            if let mute = playerCommand.mute {
+                await setMute(mute)
+            }
+            
+        default:
+            return
         }
     }
 

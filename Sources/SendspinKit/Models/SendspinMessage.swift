@@ -40,7 +40,7 @@ public struct ClientHelloPayload: Codable, Sendable {
         case deviceInfo = "device_info"
         case version
         case supportedRoles = "supported_roles"
-        case playerV1Support = "player@v1_support"
+        case playerV1Support = "player_support"
         case metadataV1Support = "metadata@v1_support"
         case artworkV1Support = "artwork@v1_support"
         case visualizerV1Support = "visualizer@v1_support"
@@ -551,12 +551,22 @@ public struct ServerCommandMessage: SendspinMessage {
 
 /// Command payload for client/command and server/command messages
 public struct CommandPayload: Codable, Sendable {
-    public let command: String
-    public let value: CommandValue?
+    public let player: CommandPayloadPlayer?
 
-    public init(command: String, value: CommandValue? = nil) {
+    public init(player: CommandPayloadPlayer? = nil) {
+        self.player = player
+    }
+}
+
+public struct CommandPayloadPlayer: Codable, Sendable {
+    public let command: String
+    public let volume: Int?
+    public let mute: Bool?
+
+    public init(command: String, volume: Int? = nil, mute: Bool? = nil) {
         self.command = command
-        self.value = value
+        self.volume = volume
+        self.mute = mute
     }
 }
 
