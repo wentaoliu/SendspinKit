@@ -98,7 +98,7 @@ public final class SendspinClient {
 
     /// Connect to Sendspin server
     @MainActor
-    public func connect(to url: URL) async throws {
+    public func connect(to url: URL, token: String?) async throws {
         // Prevent multiple connections
         guard connectionState == .disconnected else {
             return
@@ -130,6 +130,10 @@ public final class SendspinClient {
 
         // Connect WebSocket
         try await transport.connect()
+        
+        if (token != nil) {
+            try await sendAuth(token: token!)
+        }
 
         // Send client/hello
         try await sendClientHello()
@@ -238,6 +242,19 @@ public final class SendspinClient {
         currentMuted = false
 
         connectionState = .disconnected
+    }
+    
+    @MainActor
+    private func sendAuth(token: String) async throws {
+        guard let transport = transport else {
+            throw SendspinClientError.notConnected
+        }
+
+        let message = AuthMessage(
+            clientId: clientId,
+            token: token
+        )
+        try await transport.send(message)
     }
 
     @MainActor

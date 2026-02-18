@@ -14,6 +14,18 @@ public protocol SendspinMessage: Codable, Sendable {
 // MARK: - Client Messages
 
 /// Client hello message sent after WebSocket connection
+public struct AuthMessage: SendspinMessage {
+    public let type = "auth"
+    public let token: String
+    public let client_id: String
+
+    public init(clientId: String, token: String) {
+        self.client_id = clientId
+        self.token = token
+    }
+}
+
+/// Client hello message sent after WebSocket connection
 public struct ClientHelloMessage: SendspinMessage {
     public let type = "client/hello"
     public let payload: ClientHelloPayload
@@ -155,6 +167,11 @@ public struct VisualizerSupport: Codable, Sendable {
 }
 
 // MARK: - Server Messages
+
+public struct ServerAuthMessage: SendspinMessage {
+    public let type = "auth_ok"
+}
+
 
 /// Server hello response
 public struct ServerHelloMessage: SendspinMessage {
