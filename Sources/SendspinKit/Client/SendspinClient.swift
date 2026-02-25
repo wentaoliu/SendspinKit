@@ -3,6 +3,7 @@
 
 import Foundation
 import Observation
+import OSLog
 
 /// Main Sendspin client
 @Observable
@@ -37,6 +38,8 @@ public final class SendspinClient {
     // Event stream
     private let eventsContinuation: AsyncStream<ClientEvent>.Continuation
     public let events: AsyncStream<ClientEvent>
+    
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "SendspinKit", category: "SendspinKit")
 
     public init(
         clientId: String,
@@ -457,7 +460,7 @@ public final class SendspinClient {
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let type = json["type"] as? String {
             msgType = type
-            fputs("[Sendspin] \(msgType)\n", stderr)
+            logger.debug("[Sendspin] \(msgType)")
         }
 
         // Try to decode message type
@@ -467,7 +470,7 @@ public final class SendspinClient {
                 await handleServerHello($0)
             }
             
-        case "server/auth":
+        case "auth_ok":
             // Decode but don't handle
             _ = try? decoder.decode(ServerAuthMessage.self, from: data)
             
@@ -510,7 +513,7 @@ public final class SendspinClient {
             // Unknown message type - log to stderr to avoid breaking TUI
             // Show first 500 chars to debug
             let preview = text.prefix(500)
-            fputs("[Sendspin] Unknown message type '\(msgType)': \(preview)\n", stderr)
+            logger.warning("[Sendspin] Unknown message type '\(msgType)': \(preview)\n")
         }
     }
     
@@ -526,7 +529,7 @@ public final class SendspinClient {
             let message = try decoder.decode(type, from: data)
             await handler(message)
         } catch {
-            fputs("[Sendspin] Failed to decode '\(msgType)': \(error)\n", stderr)
+            logger.warning("[Sendspin] Failed to decode '\(msgType)': \(error)\n")
         }
     }
 
